@@ -36,15 +36,40 @@ fun LocationDetailScreen(
     onEdit: (Int) -> Unit
 ) {
     var location by remember { mutableStateOf<LocationEntry?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
     var showBottomSheet by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(locationId) {
         location = viewModel.getLocationById(locationId)
+        isLoading = false
     }
 
-    val loc = location ?: return
+    val loc = location
+    if (loc == null) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    title = { Text("Location") },
+                    navigationIcon = {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                )
+            }
+        ) { paddingValues ->
+            Box(
+                modifier = Modifier.fillMaxSize().padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (isLoading) "Loading location..." else "This location is no longer available.")
+            }
+        }
+        return
+    }
 
     if (showBottomSheet) {
         ModalBottomSheet(
@@ -210,7 +235,7 @@ fun LocationDetailScreen(
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (loc.city.isNotBlank()) "• ${loc.city}" else "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (loc.city.isNotBlank()) "- ${loc.city}" else "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -239,8 +264,8 @@ fun LocationDetailScreen(
                     DetailRow(Icons.Filled.LocationOn, loc.address.ifBlank { "No address provided" })
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f), modifier = Modifier.padding(start=56.dp))
                     
-                    val latStr = if (loc.latitude != null) { if (loc.latitude >= 0) "${loc.latitude}° N" else "${-loc.latitude}° S" } else ""
-                    val lngStr = if (loc.longitude != null) { if (loc.longitude >= 0) "${loc.longitude}° E" else "${-loc.longitude}° W" } else ""
+                    val latStr = if (loc.latitude != null) { if (loc.latitude >= 0) "${loc.latitude} deg N" else "${-loc.latitude} deg S" } else ""
+                    val lngStr = if (loc.longitude != null) { if (loc.longitude >= 0) "${loc.longitude} deg E" else "${-loc.longitude} deg W" } else ""
                     val exploreText = if (loc.latitude != null && loc.longitude != null) "$latStr, $lngStr" else "Coordinates unavailable"
                     
                     DetailRow(Icons.Filled.Explore, exploreText)

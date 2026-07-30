@@ -108,7 +108,7 @@ fun PasteLinkScreen(
                 Spacer(modifier = Modifier.weight(1f))
                 
                 Button(
-                    onClick = { onParseLink(uri) },
+                    onClick = { onParseLink(uri.trim()) },
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     enabled = uri.isNotBlank()

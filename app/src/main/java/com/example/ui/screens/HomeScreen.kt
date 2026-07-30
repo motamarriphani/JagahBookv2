@@ -237,7 +237,7 @@ fun SimpleLocationItem(
                     )
                     if (location.city.isNotBlank()) {
                         Text(
-                            text = " • ${location.city}",
+                            text = " - ${location.city}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
