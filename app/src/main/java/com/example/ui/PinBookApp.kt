@@ -31,6 +31,13 @@ fun PinBookApp(repository: LocationRepository, sharedUrl: String?, onSharedUrlCo
     val navController = rememberNavController()
     val viewModel: PinBookViewModel = viewModel(factory = PinBookViewModelFactory(repository))
 
+    LaunchedEffect(sharedUrl) {
+        sharedUrl?.let { uri ->
+            navController.navigate(AddEditRoute(incomingUri = uri))
+            onSharedUrlConsumed()
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = HomeRoute,
@@ -42,13 +49,6 @@ fun PinBookApp(repository: LocationRepository, sharedUrl: String?, onSharedUrlCo
                 onAddLocation = { navController.navigate(PasteLinkRoute) },
                 onLocationClick = { id -> navController.navigate(DetailRoute(locationId = id)) }
             )
-            
-            LaunchedEffect(sharedUrl) {
-                if (sharedUrl != null) {
-                    navController.navigate(AddEditRoute(incomingUri = sharedUrl))
-                    onSharedUrlConsumed()
-                }
-            }
         }
         composable<PasteLinkRoute> {
             PasteLinkScreen(

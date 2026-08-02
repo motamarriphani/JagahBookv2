@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.content.Context
 import android.location.Geocoder
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -119,40 +120,7 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
             val urlToParse = urlMatch?.value
 
             if (urlToParse != null) {
-                var expandedUrl = urlToParse
-                try {
-                    val connection = URL(urlToParse).openConnection() as HttpURLConnection
-                    connection.connectTimeout = 5000
-                    connection.readTimeout = 5000
-                    // Read the response up to 5 redirects
-                    var redirectCount = 0
-                    var currentConnection = connection
-                    var currentUrl = urlToParse
-
-                    while (redirectCount < 10) {
-                        currentConnection.instanceFollowRedirects = false
-                        currentConnection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36")
-                        currentConnection.connect()
-                        val responseCode = currentConnection.responseCode
-                        if (responseCode in 300..399) {
-                            val newUrlStr = currentConnection.getHeaderField("Location")
-                            currentConnection.disconnect()
-                            if (newUrlStr == null) break
-                            
-                            currentUrl = java.net.URI(currentUrl).resolve(newUrlStr).toString()
-                            currentConnection = URL(currentUrl).openConnection() as HttpURLConnection
-                            currentConnection.connectTimeout = 5000
-                            currentConnection.readTimeout = 5000
-                            redirectCount++
-                        } else {
-                            currentConnection.disconnect()
-                            break
-                        }
-                    }
-                    expandedUrl = currentUrl
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+                val expandedUrl = expandGoogleMapsUrl(urlToParse) ?: urlToParse
 
                 android.util.Log.d("PinBook", "Expanded URL: $expandedUrl")
 
@@ -182,8 +150,6 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
             }
         }
 
-        android.util.Log.d("PinBook", "Parsed lat=$lat lng=$lng")
-
         var city: String = ""
 
         if (lat != null && lng != null) {
@@ -202,12 +168,62 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
                     }
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("PinBook", "Reverse geocoding failed", e)
             }
         }
 
         // Return original raw text if no title found and no mapping matched
         ParsedLocation(title, addressLine, city, lat, lng)
+    }
+
+    private fun expandGoogleMapsUrl(url: String): String? {
+        var currentUrl = url
+        val deadline = SystemClock.elapsedRealtime() + 8_000
+
+        repeat(5) {
+            if (SystemClock.elapsedRealtime() >= deadline || !isApprovedMapsUrl(currentUrl)) {
+                return null
+            }
+
+            val connection = try {
+                (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 3_000
+                    readTimeout = 3_000
+                    setRequestProperty("User-Agent", "PinBook/1.0")
+                }
+            } catch (e: Exception) {
+                return null
+            }
+
+            try {
+                if (connection.responseCode !in 300..399) return currentUrl
+                val location = connection.getHeaderField("Location") ?: return currentUrl
+                currentUrl = java.net.URI(currentUrl).resolve(location).toString()
+            } catch (e: Exception) {
+                return null
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        return if (isApprovedMapsUrl(currentUrl)) currentUrl else null
+    }
+
+    private fun isApprovedMapsUrl(value: String): Boolean {
+        return try {
+            val uri = java.net.URI(value)
+            val host = uri.host?.lowercase(Locale.ROOT)
+            uri.scheme == "https" && host in setOf(
+                "maps.app.goo.gl",
+                "goo.gl",
+                "maps.google.com",
+                "www.google.com",
+                "google.com"
+            )
+        } catch (e: Exception) {
+            false
+        }
     }
 
     fun updateLocation(location: LocationEntry) {

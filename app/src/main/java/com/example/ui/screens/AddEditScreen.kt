@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,6 +44,8 @@ fun AddEditScreen(
     val context = LocalContext.current
 
     var existingLocation by remember { mutableStateOf<LocationEntry?>(null) }
+    val canSave = label.isNotBlank() && !isParsing &&
+        (uri.isNotBlank() || address.isNotBlank() || (latitude != null && longitude != null))
 
     LaunchedEffect(locationId, incomingUri) {
         if (locationId != null) {
@@ -88,7 +93,8 @@ fun AddEditScreen(
             modifier = Modifier
                 .padding(paddingValues)
                 .fillMaxSize()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             // Map Mock Component
@@ -133,6 +139,39 @@ fun AddEditScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Google Maps link (optional)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = uri,
+                    onValueChange = { uri = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    placeholder = { Text("https://maps.google.com/...") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Address", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    placeholder = { Text("Enter an address if you do not have a link") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     CategoryChip("Home", Icons.Filled.Home, category == "Home") { category = "Home" }
@@ -157,16 +196,19 @@ fun AddEditScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(24.dp))
 
             Button(
                 onClick = {
-                    if (label.isNotBlank() && uri.isNotBlank()) {
+                    if (canSave) {
+                        val locationUri = uri.ifBlank {
+                            "https://www.google.com/maps/search/?api=1&query=${Uri.encode(address.ifBlank { label })}"
+                        }
                         if (existingLocation != null) {
                             existingLocation?.copy(
                                 label = label,
                                 category = category,
-                                uri = uri,
+                                uri = locationUri,
                                 notes = notes,
                                 address = address,
                                 city = city,
@@ -177,7 +219,7 @@ fun AddEditScreen(
                             viewModel.addLocation(
                                 label = label,
                                 category = category,
-                                uri = uri,
+                                uri = locationUri,
                                 notes = notes,
                                 address = address,
                                 city = city,
@@ -190,7 +232,7 @@ fun AddEditScreen(
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp).padding(bottom = 16.dp),
                 shape = RoundedCornerShape(16.dp),
-                enabled = label.isNotBlank() && uri.isNotBlank()
+                enabled = canSave
             ) {
                 Text(if (locationId == null) "Save" else "Update", style = MaterialTheme.typography.titleMedium)
             }
