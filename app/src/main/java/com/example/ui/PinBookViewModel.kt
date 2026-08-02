@@ -30,6 +30,14 @@ data class ParsedLocation(
     val longitude: Double?
 )
 
+internal fun isUsableImportedTitle(value: String): Boolean {
+    if (value.length > 80 || value.startsWith("geo:", ignoreCase = true)) return false
+    // Google Maps often shares an address before the link (for example
+    // "H:no:- 36, ..."). Keep that text in Address, not the user label.
+    if (value.contains(',') && value.any(Char::isDigit)) return false
+    return !Regex("^-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:\\?.*)?$").matches(value)
+}
+
 class PinBookViewModel(private val repository: LocationRepository) : ViewModel() {
 
     private val _searchQuery = MutableStateFlow("")
@@ -177,11 +185,6 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
 
         // Return original raw text if no title found and no mapping matched
         ParsedLocation(title, addressLine, city, lat, lng)
-    }
-
-    private fun isUsableImportedTitle(value: String): Boolean {
-        if (value.length > 80 || value.startsWith("geo:", ignoreCase = true)) return false
-        return !Regex("^-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:\\?.*)?$").matches(value)
     }
 
     private fun expandGoogleMapsUrl(url: String): String? {

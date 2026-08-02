@@ -64,3 +64,4 @@ This file records the repository review, fixes, local toolchain setup, validatio
 - Rebuilt, ran unit tests, installed the debug APK, and verified the live shared form on the USB-connected OnePlus 7T; the label is empty, the `geo:` URI is retained, and the address is populated.
 - Updated the Share action to send the complete coordinate `geo:` URI as `EXTRA_TEXT` and the user label as `EXTRA_TITLE`, matching the payload Rapido can consume.
 - Added a regression test ensuring coordinate shares are not prefixed with human-readable text.
+- Prevented address-like Google Maps share text from being auto-filled into the user label; it remains in the Address field instead.

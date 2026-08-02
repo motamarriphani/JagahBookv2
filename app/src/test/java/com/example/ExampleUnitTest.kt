@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.LocationEntry
 import com.example.ui.screens.sharePayload
+import com.example.ui.isUsableImportedTitle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -40,5 +41,10 @@ class ExampleUnitTest {
     )
 
     assertEquals("geo:17.4894729,78.5372689?q=17.4894729,78.5372689", payload)
+  }
+
+  @Test
+  fun address_like_google_maps_text_is_not_used_as_label() {
+    assertFalse(isUsableImportedTitle("H:no:- 36, SOFTY CUP N CONE, 136/28/1,"))
   }
 }
