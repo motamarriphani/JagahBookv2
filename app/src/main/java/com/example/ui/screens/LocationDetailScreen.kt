@@ -339,11 +339,7 @@ fun BottomSheetItem(
 }
 
 fun openWith(context: Context, location: LocationEntry) {
-    val uri = if (location.latitude != null && location.longitude != null) {
-        Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}(${Uri.encode(location.label)})")
-    } else {
-        Uri.parse(location.uri.ifBlank { "https://maps.google.com" })
-    }
+    val uri = Uri.parse(locationGeoUri(location) ?: location.uri.ifBlank { "https://maps.google.com" })
     
     try {
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -362,11 +358,25 @@ fun openWith(context: Context, location: LocationEntry) {
     }
 }
 
+internal fun locationGeoUri(location: LocationEntry): String? {
+    val latitude = location.latitude ?: return null
+    val longitude = location.longitude ?: return null
+    val label = location.label.trim()
+    val labelSuffix = if (label.isBlank()) "" else "(${Uri.encode(label)})"
+    return "geo:$latitude,$longitude?q=$latitude,$longitude$labelSuffix"
+}
+
+internal fun sharePayload(location: LocationEntry): String {
+    return locationGeoUri(location) ?: location.uri
+}
+
 fun shareLocation(context: Context, location: LocationEntry) {
-    val shareText = "Location: ${location.label}\n${location.uri}"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, shareText)
+        // Rapido parses a geo URI from the complete shared text. Keep it free
+        // of a label prefix; the optional title is supplied separately.
+        putExtra(Intent.EXTRA_TEXT, sharePayload(location))
+        if (location.label.isNotBlank()) putExtra(Intent.EXTRA_TITLE, location.label)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     context.startActivity(Intent.createChooser(intent, "Share via..."))
