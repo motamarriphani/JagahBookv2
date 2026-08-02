@@ -54,3 +54,11 @@ This file records the repository review, fixes, local toolchain setup, validatio
 
 - Android Studio was not required for this workflow; the user-local JDK, Android CLI, SDK, Gradle wrapper, and ADB setup were sufficient to build, test, install, and launch the app.
 - `local.properties` remains machine-local and is not committed.
+
+## 2026-08-02 follow-up: WhatsApp and Rapido compatibility
+
+- Restored coordinate-based `geo:` intents for the Open With chooser so Rapido can populate a destination while Google Maps continues to resolve the same coordinates.
+- Changed shared `geo:` parsing to ignore the raw URI as a label, tolerate surrounding whitespace, and leave the label empty when no meaningful place name is supplied.
+- Kept reverse-geocoded address and city data separate from the user-defined label.
+- Added a Robolectric regression test for the WhatsApp `geo:` payload shape.
+- Rebuilt, ran unit tests, installed the debug APK, and verified the live shared form on the USB-connected OnePlus 7T; the label is empty, the `geo:` URI is retained, and the address is populated.

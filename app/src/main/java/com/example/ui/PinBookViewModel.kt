@@ -82,19 +82,25 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
 
     suspend fun parseUri(rawText: String, context: Context): ParsedLocation = withContext(Dispatchers.IO) {
         android.util.Log.d("PinBook", "Raw shared text: $rawText")
+        val normalizedText = rawText.trim()
         var lat: Double? = null
         var lng: Double? = null
         var title: String = ""
         var addressLine: String = ""
 
         // Extract title/address lines from the raw text for fallback
-        val lines = rawText.split('\n').map { it.trim() }.filter { it.isNotBlank() }
-        val nonUrlLines = lines.filter { !it.contains("http://") && !it.contains("https://") }
-        if (nonUrlLines.isNotEmpty()) {
-            title = nonUrlLines.first()
+        val lines = normalizedText.split('\n').map { it.trim() }.filter { it.isNotBlank() }
+        val nonUrlLines = lines.filter {
+            !it.contains("http://") && !it.contains("https://") && !it.startsWith("geo:", ignoreCase = true)
+        }
+        val candidateTitle = nonUrlLines.firstOrNull()
+        if (candidateTitle != null && isUsableImportedTitle(candidateTitle)) {
+            title = candidateTitle
             if (nonUrlLines.size > 1) {
                 addressLine = nonUrlLines.drop(1).joinToString(", ")
             }
+        } else if (nonUrlLines.isNotEmpty()) {
+            addressLine = nonUrlLines.joinToString(", ")
         }
 
         // Try to parse geo: URI
@@ -102,7 +108,7 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
         val geoQueryMatch = Regex("[?&]q=(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)").find(rawText)
         val geoLabelMatch = Regex("\\(([^)]+)\\)").find(rawText)
 
-        if (rawText.startsWith("geo:")) {
+        if (normalizedText.startsWith("geo:", ignoreCase = true)) {
             if (geoQueryMatch != null) {
                 lat = geoQueryMatch.groupValues[1].toDoubleOrNull()
                 lng = geoQueryMatch.groupValues[2].toDoubleOrNull()
@@ -116,7 +122,7 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
                 } catch (e: Exception) {}
             }
         } else {
-            val urlMatch = Regex("https?://[^\\s]+").find(rawText)
+            val urlMatch = Regex("https?://[^\\s]+").find(normalizedText)
             val urlToParse = urlMatch?.value
 
             if (urlToParse != null) {
@@ -163,9 +169,6 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
                         addressLine = extractedAddressLine
                     }
                     city = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: ""
-                    if (title.isBlank() && addr.featureName != null) {
-                        title = addr.featureName
-                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.w("PinBook", "Reverse geocoding failed", e)
@@ -174,6 +177,11 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
 
         // Return original raw text if no title found and no mapping matched
         ParsedLocation(title, addressLine, city, lat, lng)
+    }
+
+    private fun isUsableImportedTitle(value: String): Boolean {
+        if (value.length > 80 || value.startsWith("geo:", ignoreCase = true)) return false
+        return !Regex("^-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:\\?.*)?$").matches(value)
     }
 
     private fun expandGoogleMapsUrl(url: String): String? {
