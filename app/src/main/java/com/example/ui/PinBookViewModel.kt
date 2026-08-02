@@ -30,6 +30,22 @@ data class ParsedLocation(
     val longitude: Double?
 )
 
+internal fun extractCoordinates(value: String): Pair<Double?, Double?> {
+    val geoMatch = Regex("geo:(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(value)
+    val geoQueryMatch = Regex("[?&]q=(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)").find(value)
+    val queryMatch = Regex("[?&](?:query|q)=(-?\\d+\\.\\d+)(?:,|%2C)(-?\\d+\\.\\d+)").find(value)
+    val atMatch = Regex("@(-?\\d+\\.\\d+)(?:,|%2C)(-?\\d+\\.\\d+)").find(value)
+    val d3Match = Regex("!3d(-?\\d+\\.\\d+)").find(value)
+    val d4Match = Regex("!4d(-?\\d+\\.\\d+)").find(value)
+
+    val match = geoQueryMatch ?: geoMatch ?: queryMatch ?: atMatch
+    return if (match != null) {
+        match.groupValues[1].toDoubleOrNull() to match.groupValues[2].toDoubleOrNull()
+    } else {
+        d3Match?.groupValues?.get(1)?.toDoubleOrNull() to d4Match?.groupValues?.get(1)?.toDoubleOrNull()
+    }
+}
+
 internal fun isUsableImportedTitle(value: String): Boolean {
     if (value.length > 80 || value.startsWith("geo:", ignoreCase = true)) return false
     // Google Maps often shares an address before the link (for example
@@ -112,18 +128,12 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
         }
 
         // Try to parse geo: URI
-        val geoMatch = Regex("geo:(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)").find(rawText)
-        val geoQueryMatch = Regex("[?&]q=(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)").find(rawText)
         val geoLabelMatch = Regex("\\(([^)]+)\\)").find(rawText)
 
         if (normalizedText.startsWith("geo:", ignoreCase = true)) {
-            if (geoQueryMatch != null) {
-                lat = geoQueryMatch.groupValues[1].toDoubleOrNull()
-                lng = geoQueryMatch.groupValues[2].toDoubleOrNull()
-            } else if (geoMatch != null) {
-                lat = geoMatch.groupValues[1].toDoubleOrNull()
-                lng = geoMatch.groupValues[2].toDoubleOrNull()
-            }
+            val coordinates = extractCoordinates(normalizedText)
+            lat = coordinates.first
+            lng = coordinates.second
             if (geoLabelMatch != null) {
                 try {
                     title = URLDecoder.decode(geoLabelMatch.groupValues[1].replace("+", " "), "UTF-8")
@@ -146,21 +156,9 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
                     } catch (e: Exception) {}
                 }
 
-                val queryMatch = Regex("[?&](?:query|q)=(-?\\d+\\.\\d+)(?:,|%2C)(-?\\d+\\.\\d+)").find(expandedUrl)
-                val atMatch = Regex("@(-?\\d+\\.\\d+)(?:,|%2C)(-?\\d+\\.\\d+)").find(expandedUrl)
-                val d3Match = Regex("!3d(-?\\d+\\.\\d+)").find(expandedUrl)
-                val d4Match = Regex("!4d(-?\\d+\\.\\d+)").find(expandedUrl)
-
-                if (queryMatch != null) {
-                    lat = queryMatch.groupValues[1].toDoubleOrNull()
-                    lng = queryMatch.groupValues[2].toDoubleOrNull()
-                } else if (atMatch != null) {
-                    lat = atMatch.groupValues[1].toDoubleOrNull()
-                    lng = atMatch.groupValues[2].toDoubleOrNull()
-                } else if (d3Match != null && d4Match != null) {
-                    lat = d3Match.groupValues[1].toDoubleOrNull()
-                    lng = d4Match.groupValues[1].toDoubleOrNull()
-                }
+                val coordinates = extractCoordinates(expandedUrl)
+                lat = coordinates.first
+                lng = coordinates.second
             }
         }
 

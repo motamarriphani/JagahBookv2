@@ -7,6 +7,8 @@ import com.example.data.AppDatabase
 import com.example.data.LocationEntry
 import com.example.data.LocationRepository
 import com.example.ui.PinBookViewModel
+import com.example.ui.screens.buildOpenWithIntent
+import com.example.ui.screens.buildShareIntent
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -18,6 +20,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ExampleRobolectricTest {
+
+  @Test
+  fun `location intents use geo coordinates for external apps`() {
+    val location = LocationEntry(
+      label = "Client office",
+      category = "Office",
+      uri = "https://maps.google.com",
+      latitude = 17.4894729,
+      longitude = 78.5372689
+    )
+
+    val openIntent = buildOpenWithIntent(location)
+    assertEquals(android.content.Intent.ACTION_VIEW, openIntent.action)
+    assertEquals("geo:17.4894729,78.5372689?q=17.4894729,78.5372689(Client%20office)", openIntent.dataString)
+
+    val shareIntent = buildShareIntent(location)
+    assertEquals(android.content.Intent.ACTION_SEND, shareIntent.action)
+    assertEquals("text/plain", shareIntent.type)
+    assertEquals("geo:17.4894729,78.5372689?q=17.4894729,78.5372689(Client%20office)", shareIntent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+    assertEquals("Client office", shareIntent.getStringExtra(android.content.Intent.EXTRA_TITLE))
+  }
 
   @Test
   fun `geo share keeps label empty and extracts coordinates`() = runBlocking {

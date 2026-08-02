@@ -65,3 +65,10 @@ This file records the repository review, fixes, local toolchain setup, validatio
 - Updated the Share action to send the complete coordinate `geo:` URI as `EXTRA_TEXT` and the user label as `EXTRA_TITLE`, matching the payload Rapido can consume.
 - Added a regression test ensuring coordinate shares are not prefixed with human-readable text.
 - Prevented address-like Google Maps share text from being auto-filled into the user label; it remains in the Address field instead.
+
+## 2026-08-02 test workflow
+
+- Added deterministic coordinate-format and external-intent contract tests.
+- Added `README_TESTING.md` with the local, UI, intent, persistence, lifecycle, and third-party test matrix.
+- Added `scripts/test-device-smoke.ps1` for build/install, WhatsApp-style intent launch, UI hierarchy, screenshot, activity, and logcat capture through ADB without desktop UI automation.
+- Ran the complete unit/build suite successfully and ran the ADB smoke script successfully on the OnePlus 7T; artifacts were written to the ignored `test-results/device-smoke/` directory.
