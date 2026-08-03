@@ -54,3 +54,21 @@ This file records the repository review, fixes, local toolchain setup, validatio
 
 - Android Studio was not required for this workflow; the user-local JDK, Android CLI, SDK, Gradle wrapper, and ADB setup were sufficient to build, test, install, and launch the app.
 - `local.properties` remains machine-local and is not committed.
+
+## 2026-08-02 follow-up: WhatsApp and Rapido compatibility
+
+- Restored coordinate-based `geo:` intents for the Open With chooser so Rapido can populate a destination while Google Maps continues to resolve the same coordinates.
+- Changed shared `geo:` parsing to ignore the raw URI as a label, tolerate surrounding whitespace, and leave the label empty when no meaningful place name is supplied.
+- Kept reverse-geocoded address and city data separate from the user-defined label.
+- Added a Robolectric regression test for the WhatsApp `geo:` payload shape.
+- Rebuilt, ran unit tests, installed the debug APK, and verified the live shared form on the USB-connected OnePlus 7T; the label is empty, the `geo:` URI is retained, and the address is populated.
+- Updated the Share action to send the complete coordinate `geo:` URI as `EXTRA_TEXT` and the user label as `EXTRA_TITLE`, matching the payload Rapido can consume.
+- Added a regression test ensuring coordinate shares are not prefixed with human-readable text.
+- Prevented address-like Google Maps share text from being auto-filled into the user label; it remains in the Address field instead.
+
+## 2026-08-02 test workflow
+
+- Added deterministic coordinate-format and external-intent contract tests.
+- Added `README_TESTING.md` with the local, UI, intent, persistence, lifecycle, and third-party test matrix.
+- Added `scripts/test-device-smoke.ps1` for build/install, WhatsApp-style intent launch, UI hierarchy, screenshot, activity, and logcat capture through ADB without desktop UI automation.
+- Ran the complete unit/build suite successfully and ran the ADB smoke script successfully on the OnePlus 7T; artifacts were written to the ignored `test-results/device-smoke/` directory.

@@ -30,6 +30,30 @@ data class ParsedLocation(
     val longitude: Double?
 )
 
+internal fun extractCoordinates(value: String): Pair<Double?, Double?> {
+    val geoMatch = Regex("geo:(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(value)
+    val geoQueryMatch = Regex("[?&]q=(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)").find(value)
+    val queryMatch = Regex("[?&](?:query|q)=(-?\\d+\\.\\d+)(?:,|%2C)(-?\\d+\\.\\d+)").find(value)
+    val atMatch = Regex("@(-?\\d+\\.\\d+)(?:,|%2C)(-?\\d+\\.\\d+)").find(value)
+    val d3Match = Regex("!3d(-?\\d+\\.\\d+)").find(value)
+    val d4Match = Regex("!4d(-?\\d+\\.\\d+)").find(value)
+
+    val match = geoQueryMatch ?: geoMatch ?: queryMatch ?: atMatch
+    return if (match != null) {
+        match.groupValues[1].toDoubleOrNull() to match.groupValues[2].toDoubleOrNull()
+    } else {
+        d3Match?.groupValues?.get(1)?.toDoubleOrNull() to d4Match?.groupValues?.get(1)?.toDoubleOrNull()
+    }
+}
+
+internal fun isUsableImportedTitle(value: String): Boolean {
+    if (value.length > 80 || value.startsWith("geo:", ignoreCase = true)) return false
+    // Google Maps often shares an address before the link (for example
+    // "H:no:- 36, ..."). Keep that text in Address, not the user label.
+    if (value.contains(',') && value.any(Char::isDigit)) return false
+    return !Regex("^-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:\\?.*)?$").matches(value)
+}
+
 class PinBookViewModel(private val repository: LocationRepository) : ViewModel() {
 
     private val _searchQuery = MutableStateFlow("")
@@ -82,41 +106,41 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
 
     suspend fun parseUri(rawText: String, context: Context): ParsedLocation = withContext(Dispatchers.IO) {
         android.util.Log.d("PinBook", "Raw shared text: $rawText")
+        val normalizedText = rawText.trim()
         var lat: Double? = null
         var lng: Double? = null
         var title: String = ""
         var addressLine: String = ""
 
         // Extract title/address lines from the raw text for fallback
-        val lines = rawText.split('\n').map { it.trim() }.filter { it.isNotBlank() }
-        val nonUrlLines = lines.filter { !it.contains("http://") && !it.contains("https://") }
-        if (nonUrlLines.isNotEmpty()) {
-            title = nonUrlLines.first()
+        val lines = normalizedText.split('\n').map { it.trim() }.filter { it.isNotBlank() }
+        val nonUrlLines = lines.filter {
+            !it.contains("http://") && !it.contains("https://") && !it.startsWith("geo:", ignoreCase = true)
+        }
+        val candidateTitle = nonUrlLines.firstOrNull()
+        if (candidateTitle != null && isUsableImportedTitle(candidateTitle)) {
+            title = candidateTitle
             if (nonUrlLines.size > 1) {
                 addressLine = nonUrlLines.drop(1).joinToString(", ")
             }
+        } else if (nonUrlLines.isNotEmpty()) {
+            addressLine = nonUrlLines.joinToString(", ")
         }
 
         // Try to parse geo: URI
-        val geoMatch = Regex("geo:(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)").find(rawText)
-        val geoQueryMatch = Regex("[?&]q=(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)").find(rawText)
         val geoLabelMatch = Regex("\\(([^)]+)\\)").find(rawText)
 
-        if (rawText.startsWith("geo:")) {
-            if (geoQueryMatch != null) {
-                lat = geoQueryMatch.groupValues[1].toDoubleOrNull()
-                lng = geoQueryMatch.groupValues[2].toDoubleOrNull()
-            } else if (geoMatch != null) {
-                lat = geoMatch.groupValues[1].toDoubleOrNull()
-                lng = geoMatch.groupValues[2].toDoubleOrNull()
-            }
+        if (normalizedText.startsWith("geo:", ignoreCase = true)) {
+            val coordinates = extractCoordinates(normalizedText)
+            lat = coordinates.first
+            lng = coordinates.second
             if (geoLabelMatch != null) {
                 try {
                     title = URLDecoder.decode(geoLabelMatch.groupValues[1].replace("+", " "), "UTF-8")
                 } catch (e: Exception) {}
             }
         } else {
-            val urlMatch = Regex("https?://[^\\s]+").find(rawText)
+            val urlMatch = Regex("https?://[^\\s]+").find(normalizedText)
             val urlToParse = urlMatch?.value
 
             if (urlToParse != null) {
@@ -132,21 +156,9 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
                     } catch (e: Exception) {}
                 }
 
-                val queryMatch = Regex("[?&](?:query|q)=(-?\\d+\\.\\d+)(?:,|%2C)(-?\\d+\\.\\d+)").find(expandedUrl)
-                val atMatch = Regex("@(-?\\d+\\.\\d+)(?:,|%2C)(-?\\d+\\.\\d+)").find(expandedUrl)
-                val d3Match = Regex("!3d(-?\\d+\\.\\d+)").find(expandedUrl)
-                val d4Match = Regex("!4d(-?\\d+\\.\\d+)").find(expandedUrl)
-
-                if (queryMatch != null) {
-                    lat = queryMatch.groupValues[1].toDoubleOrNull()
-                    lng = queryMatch.groupValues[2].toDoubleOrNull()
-                } else if (atMatch != null) {
-                    lat = atMatch.groupValues[1].toDoubleOrNull()
-                    lng = atMatch.groupValues[2].toDoubleOrNull()
-                } else if (d3Match != null && d4Match != null) {
-                    lat = d3Match.groupValues[1].toDoubleOrNull()
-                    lng = d4Match.groupValues[1].toDoubleOrNull()
-                }
+                val coordinates = extractCoordinates(expandedUrl)
+                lat = coordinates.first
+                lng = coordinates.second
             }
         }
 
@@ -163,9 +175,6 @@ class PinBookViewModel(private val repository: LocationRepository) : ViewModel()
                         addressLine = extractedAddressLine
                     }
                     city = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: ""
-                    if (title.isBlank() && addr.featureName != null) {
-                        title = addr.featureName
-                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.w("PinBook", "Reverse geocoding failed", e)
